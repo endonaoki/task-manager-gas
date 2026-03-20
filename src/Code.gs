@@ -28,7 +28,7 @@ function setupSpreadsheet() {
   if (taskSheet.getLastRow() === 0) {
     taskSheet.appendRow([
       'ID', 'タスク名', '担当者', 'カテゴリ', '期限',
-      'ステータス', '説明', '定期フラグ', '作成日', 'カレンダーID'
+      'ステータス', '説明', '定期フラグ', '作成日', 'カレンダーID', '親タスクID'
     ]);
     taskSheet.setFrozenRows(1);
   }
@@ -70,6 +70,25 @@ function setupSpreadsheet() {
 
   SpreadsheetApp.flush();
   Logger.log('セットアップ完了');
+}
+
+/**
+ * 既存シートに親タスクID列を追加するマイグレーション
+ * setupSpreadsheet後に1回だけ実行してください
+ */
+function migrateAddParentTaskColumn() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName('タスク');
+  if (!sheet) { Logger.log('タスクシートが見つかりません'); return; }
+
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  if (headers.indexOf('親タスクID') === -1) {
+    var newCol = sheet.getLastColumn() + 1;
+    sheet.getRange(1, newCol).setValue('親タスクID');
+    Logger.log('親タスクID列を追加しました');
+  } else {
+    Logger.log('親タスクID列は既に存在します');
+  }
 }
 
 function getOrCreateSheet_(ss, name) {

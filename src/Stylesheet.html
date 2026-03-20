@@ -444,6 +444,114 @@
     border-bottom: 1px solid var(--gray-200);
   }
 
+  /* 年間業務予定表 */
+  .annual-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    background: white;
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .annual-table th {
+    background: var(--gray-100);
+    padding: 10px 8px;
+    font-weight: 600;
+    border: 1px solid var(--gray-200);
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .annual-table th.month-header {
+    min-width: 120px;
+  }
+  .annual-table td {
+    border: 1px solid var(--gray-200);
+    padding: 6px 8px;
+    vertical-align: top;
+  }
+  .annual-table td.member-name-cell {
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--gray-50);
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 90px;
+  }
+  .annual-task-chip {
+    display: inline-block;
+    padding: 2px 8px;
+    margin: 2px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    color: white;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: opacity 0.2s;
+  }
+  .annual-task-chip:hover { opacity: 0.8; }
+  .annual-task-chip.status-done {
+    opacity: 0.5;
+    text-decoration: line-through;
+  }
+
+  /* 階層表示 */
+  .tree-item {
+    padding: 6px 0;
+  }
+  .tree-parent {
+    font-weight: 600;
+    padding: 6px 8px;
+    background: var(--gray-50);
+    border-radius: 4px;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .tree-parent:hover { background: var(--gray-100); }
+  .tree-toggle {
+    font-size: 10px;
+    color: var(--gray-500);
+    transition: transform 0.2s;
+  }
+  .tree-toggle.open { transform: rotate(90deg); }
+  .tree-children {
+    margin-left: 20px;
+    padding-left: 12px;
+    border-left: 2px solid var(--gray-200);
+  }
+  .tree-child {
+    padding: 4px 8px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tree-child:hover { background: var(--gray-50); border-radius: 4px; }
+  .child-indicator {
+    color: var(--gray-500);
+    font-size: 11px;
+  }
+
+  /* タスク件数バッジ（年間表用） */
+  .month-count {
+    display: inline-block;
+    background: var(--gray-200);
+    color: var(--gray-700);
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    margin-left: 4px;
+  }
+
   /* レスポンシブ */
   @media (max-width: 768px) {
     .container { padding: 12px; }

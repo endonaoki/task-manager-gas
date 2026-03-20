@@ -1,0 +1,30 @@
+<div id="view-annual" class="view-container">
+  <div class="filter-bar">
+    <label style="font-weight:600">年間業務予定表</label>
+    <select id="annual-fy" class="form-control" style="width:auto" onchange="loadAnnual()">
+    </select>
+    <select id="annual-member-filter" class="form-control" style="width:auto" onchange="renderAnnual()">
+      <option value="">全メンバー</option>
+    </select>
+    <select id="annual-category-filter" class="form-control" style="width:auto" onchange="renderAnnual()">
+      <option value="">全カテゴリ</option>
+    </select>
+    <label class="checkbox-group" style="font-size:13px">
+      <input type="checkbox" id="annual-show-tree" onchange="renderAnnual()">
+      階層表示
+    </label>
+  </div>
+
+  <div id="annual-content">
+    <div class="loading"><div class="spinner"></div><p>読み込み中...</p></div>
+  </div>
+
+  <!-- タスク詳細パネル -->
+  <div id="task-detail-panel" class="card" style="display:none; margin-top:16px;">
+    <div class="card-header">
+      <span class="card-title" id="detail-task-name"></span>
+      <button class="btn-icon" onclick="closeDetailPanel()">&times;</button>
+    </div>
+    <div id="detail-content"></div>
+  </div>
+</div>

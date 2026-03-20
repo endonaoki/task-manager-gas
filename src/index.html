@@ -11,6 +11,7 @@
     <h1>タスク管理</h1>
     <ul class="nav-links">
       <li><a href="#dashboard" class="active" data-view="dashboard">ダッシュボード</a></li>
+      <li><a href="#annual" data-view="annual">年間予定表</a></li>
       <li><a href="#gantt" data-view="gantt">ガントチャート</a></li>
       <li><a href="#members" data-view="members">メンバー</a></li>
       <li><a href="#settings" data-view="settings">設定</a></li>
@@ -19,6 +20,7 @@
 
   <div class="container">
     <?!= include('DashboardView'); ?>
+    <?!= include('AnnualView'); ?>
     <?!= include('GanttView'); ?>
     <?!= include('MembersView'); ?>
     <?!= include('SettingsView'); ?>

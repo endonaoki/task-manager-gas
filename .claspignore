@@ -1,3 +1,5 @@
-**/**
-!src/**
-!src/appsscript.json
+node_modules/**
+.git/**
+.gitignore
+package.json
+README.md
