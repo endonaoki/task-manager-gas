@@ -1,0 +1,18 @@
+<div id="view-gantt" class="view-container">
+  <div class="gantt-controls">
+    <label>表示月:</label>
+    <select id="gantt-month" class="form-control" style="width:auto" onchange="renderGantt()"></select>
+    <select id="gantt-fy" class="form-control" style="width:auto" onchange="updateGanttMonths()">
+    </select>
+    <select id="gantt-category-filter" class="form-control" style="width:auto" onchange="renderGantt()">
+      <option value="">全カテゴリ</option>
+    </select>
+  </div>
+
+  <div id="gantt-content">
+    <div class="loading"><div class="spinner"></div><p>読み込み中...</p></div>
+  </div>
+
+  <div id="gantt-legend" style="margin-top:12px; display:flex; gap:16px; flex-wrap:wrap; font-size:13px;">
+  </div>
+</div>

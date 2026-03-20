@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include('Stylesheet'); ?>
+</head>
+<body>
+  <nav class="navbar">
+    <h1>タスク管理</h1>
+    <ul class="nav-links">
+      <li><a href="#dashboard" class="active" data-view="dashboard">ダッシュボード</a></li>
+      <li><a href="#gantt" data-view="gantt">ガントチャート</a></li>
+      <li><a href="#members" data-view="members">メンバー</a></li>
+      <li><a href="#settings" data-view="settings">設定</a></li>
+    </ul>
+  </nav>
+
+  <div class="container">
+    <?!= include('DashboardView'); ?>
+    <?!= include('GanttView'); ?>
+    <?!= include('MembersView'); ?>
+    <?!= include('SettingsView'); ?>
+  </div>
+
+  <!-- タスク編集モーダル -->
+  <?!= include('TaskFormView'); ?>
+
+  <?!= include('JavaScript'); ?>
+</body>
+</html>

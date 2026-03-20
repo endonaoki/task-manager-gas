@@ -1,0 +1,14 @@
+{
+  "name": "task-manager-gas",
+  "version": "1.0.0",
+  "description": "課内タスク管理アプリ (Google Apps Script + Google Sheets)",
+  "scripts": {
+    "push": "clasp push",
+    "pull": "clasp pull",
+    "watch": "clasp push --watch",
+    "deploy": "clasp deploy",
+    "open": "clasp open",
+    "open:web": "clasp open --webapp"
+  },
+  "license": "MIT"
+}
