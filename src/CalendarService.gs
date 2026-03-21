@@ -6,25 +6,39 @@
 function syncTaskToCalendar(taskId) {
   var task = getTaskById(taskId);
   if (!task) return { success: false, error: 'タスクが見つかりません' };
-  if (!task['期限']) return { success: false, error: '期限が設定されていません' };
+
+  var endDate = task['終了日'] || task['期限'];
+  if (!endDate) return { success: false, error: '終了日が設定されていません' };
 
   var calendar = CalendarApp.getDefaultCalendar();
-  var deadline = new Date(task['期限']);
   var title = '【' + task['カテゴリ'] + '】' + task['タスク名'];
   var description = '担当者: ' + task['担当者'] + '\n'
     + 'ステータス: ' + task['ステータス'] + '\n'
     + (task['説明'] ? '\n' + task['説明'] : '');
 
   var eventId = task['カレンダーID'];
+  var isAllDay = String(task['終日']) === 'TRUE' || (!task['開始時間'] && !task['終了時間']);
+  var startDate = task['開始日'] || endDate;
 
   if (eventId) {
-    // 既存イベントを更新
     try {
       var event = calendar.getEventById(eventId);
       if (event) {
         event.setTitle(title);
         event.setDescription(description);
-        event.setAllDayDate(deadline);
+        if (isAllDay) {
+          if (startDate !== endDate) {
+            var end = new Date(endDate);
+            end.setDate(end.getDate() + 1); // 終日イベントは終了日の翌日を指定
+            event.setAllDayDates(new Date(startDate), end);
+          } else {
+            event.setAllDayDate(new Date(endDate));
+          }
+        } else {
+          var start = new Date(startDate + 'T' + (task['開始時間'] || '09:00'));
+          var end = new Date(endDate + 'T' + (task['終了時間'] || '17:00'));
+          event.setTime(start, end);
+        }
         return { success: true, eventId: eventId };
       }
     } catch (e) {
@@ -33,9 +47,26 @@ function syncTaskToCalendar(taskId) {
   }
 
   // 新規イベント作成
-  var newEvent = calendar.createAllDayEvent(title, deadline, {
-    description: description
-  });
+  var newEvent;
+  if (isAllDay) {
+    if (startDate !== endDate) {
+      var endPlusOne = new Date(endDate);
+      endPlusOne.setDate(endPlusOne.getDate() + 1);
+      newEvent = calendar.createAllDayEvent(title, new Date(startDate), endPlusOne, {
+        description: description
+      });
+    } else {
+      newEvent = calendar.createAllDayEvent(title, new Date(endDate), {
+        description: description
+      });
+    }
+  } else {
+    var startDt = new Date(startDate + 'T' + (task['開始時間'] || '09:00'));
+    var endDt = new Date(endDate + 'T' + (task['終了時間'] || '17:00'));
+    newEvent = calendar.createEvent(title, startDt, endDt, {
+      description: description
+    });
+  }
 
   // 担当者をゲストとして追加
   var members = getSheetData('メンバー');
@@ -52,18 +83,10 @@ function syncTaskToCalendar(taskId) {
   var tasks = getSheetData('タスク');
   for (var j = 0; j < tasks.length; j++) {
     if (String(tasks[j]['ID']) === String(taskId)) {
-      var row = {
-        'ID': tasks[j]['ID'],
-        'タスク名': tasks[j]['タスク名'],
-        '担当者': tasks[j]['担当者'],
-        'カテゴリ': tasks[j]['カテゴリ'],
-        '期限': tasks[j]['期限'],
-        'ステータス': tasks[j]['ステータス'],
-        '説明': tasks[j]['説明'],
-        '定期フラグ': tasks[j]['定期フラグ'],
-        '作成日': tasks[j]['作成日'],
-        'カレンダーID': newEventId
-      };
+      var row = {};
+      var headers = ['ID', 'タスク名', '担当者', 'カテゴリ', '開始日', '開始時間', '終了日', '終了時間', '終日', 'ステータス', '説明', '定期フラグ', '作成日', 'カレンダーID', '親タスクID'];
+      headers.forEach(function(h) { row[h] = tasks[j][h] || ''; });
+      row['カレンダーID'] = newEventId;
       updateRowData('タスク', tasks[j]._rowIndex, row);
       break;
     }
@@ -90,7 +113,8 @@ function syncAllTasksToCalendar() {
   var results = { synced: 0, errors: 0 };
 
   tasks.forEach(function(task) {
-    if (!task['期限']) return;
+    var endDate = task['終了日'] || task['期限'];
+    if (!endDate) return;
     if (task['ステータス'] === '完了') return;
 
     try {

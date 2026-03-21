@@ -1,12 +1,12 @@
 /**
- * タスク管理アプリ - エントリーポイント
+ * 大学院事務室年間予定表 - エントリーポイント
  */
 
 /** Web App エントリーポイント */
 function doGet(e) {
   var template = HtmlService.createTemplateFromFile('index');
   return template.evaluate()
-    .setTitle('タスク管理')
+    .setTitle('大学院事務室年間予定表')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -27,7 +27,8 @@ function setupSpreadsheet() {
   var taskSheet = getOrCreateSheet_(ss, 'タスク');
   if (taskSheet.getLastRow() === 0) {
     taskSheet.appendRow([
-      'ID', 'タスク名', '担当者', 'カテゴリ', '期限',
+      'ID', 'タスク名', '担当者', 'カテゴリ',
+      '開始日', '開始時間', '終了日', '終了時間', '終日',
       'ステータス', '説明', '定期フラグ', '作成日', 'カレンダーID', '親タスクID'
     ]);
     taskSheet.setFrozenRows(1);
@@ -45,7 +46,6 @@ function setupSpreadsheet() {
   if (catSheet.getLastRow() === 0) {
     catSheet.appendRow(['カテゴリ名', '色']);
     catSheet.setFrozenRows(1);
-    // デフォルトカテゴリ
     catSheet.appendRow(['一般', '#4285F4']);
     catSheet.appendRow(['会議', '#EA4335']);
     catSheet.appendRow(['報告書', '#34A853']);
@@ -73,22 +73,43 @@ function setupSpreadsheet() {
 }
 
 /**
- * 既存シートに親タスクID列を追加するマイグレーション
- * setupSpreadsheet後に1回だけ実行してください
+ * 既存シートに新列を追加するマイグレーション
+ * v2→v3アップデート時に1回だけ実行してください
  */
-function migrateAddParentTaskColumn() {
+function migrateV3Columns() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName('タスク');
   if (!sheet) { Logger.log('タスクシートが見つかりません'); return; }
 
   var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-  if (headers.indexOf('親タスクID') === -1) {
-    var newCol = sheet.getLastColumn() + 1;
-    sheet.getRange(1, newCol).setValue('親タスクID');
-    Logger.log('親タスクID列を追加しました');
-  } else {
-    Logger.log('親タスクID列は既に存在します');
+  var newCols = ['開始日', '開始時間', '終了日', '終了時間', '終日', '親タスクID'];
+
+  newCols.forEach(function(col) {
+    if (headers.indexOf(col) === -1) {
+      var newColIdx = sheet.getLastColumn() + 1;
+      sheet.getRange(1, newColIdx).setValue(col);
+      Logger.log(col + '列を追加しました');
+      headers.push(col);
+    }
+  });
+
+  // 既存の「期限」列データを「終了日」にコピー（期限→終了日への移行）
+  var endDateCol = headers.indexOf('終了日') + 1;
+  var deadlineCol = headers.indexOf('期限') + 1;
+  if (deadlineCol > 0 && endDateCol > 0 && sheet.getLastRow() > 1) {
+    var dataRows = sheet.getLastRow() - 1;
+    var deadlines = sheet.getRange(2, deadlineCol, dataRows, 1).getValues();
+    var endDates = sheet.getRange(2, endDateCol, dataRows, 1).getValues();
+    for (var i = 0; i < dataRows; i++) {
+      if (!endDates[i][0] && deadlines[i][0]) {
+        sheet.getRange(i + 2, endDateCol).setValue(deadlines[i][0]);
+      }
+    }
+    Logger.log('期限データを終了日にコピーしました');
   }
+
+  SpreadsheetApp.flush();
+  Logger.log('v3マイグレーション完了');
 }
 
 function getOrCreateSheet_(ss, name) {

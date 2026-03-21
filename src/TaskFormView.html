@@ -23,11 +23,36 @@
       </div>
     </div>
 
+    <!-- 日時入力 -->
+    <div class="form-group">
+      <div class="checkbox-group" style="margin-bottom:8px">
+        <input type="checkbox" id="task-allday" checked onchange="toggleTimeInputs()">
+        <label for="task-allday" style="margin-bottom:0">終日</label>
+      </div>
+    </div>
+
     <div class="form-row">
       <div class="form-group">
-        <label>期限</label>
-        <input type="date" id="task-deadline" class="form-control">
+        <label>開始日</label>
+        <input type="date" id="task-start-date" class="form-control">
       </div>
+      <div class="form-group time-input" style="display:none">
+        <label>開始時間</label>
+        <input type="time" id="task-start-time" class="form-control">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>終了日（締切日）*</label>
+        <input type="date" id="task-end-date" class="form-control">
+      </div>
+      <div class="form-group time-input" style="display:none">
+        <label>終了時間</label>
+        <input type="time" id="task-end-time" class="form-control">
+      </div>
+    </div>
+
+    <div class="form-row">
       <div class="form-group">
         <label>ステータス</label>
         <select id="task-status" class="form-control">
@@ -37,13 +62,12 @@
           <option value="保留">保留</option>
         </select>
       </div>
-    </div>
-
-    <div class="form-group">
-      <label>親タスク（関連づけ）</label>
-      <select id="task-parent" class="form-control">
-        <option value="">なし（独立タスク）</option>
-      </select>
+      <div class="form-group">
+        <label>親タスク（関連づけ）</label>
+        <select id="task-parent" class="form-control">
+          <option value="">なし（独立タスク）</option>
+        </select>
+      </div>
     </div>
 
     <div class="form-group">

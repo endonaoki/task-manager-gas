@@ -1,5 +1,14 @@
-<div id="view-dashboard" class="view-container active">
+<div id="view-dashboard" class="view-container">
   <div class="filter-bar">
+    <select id="dash-sort" class="form-control" style="width:auto" onchange="applyFilters()">
+      <option value="deadline">締切日順</option>
+      <option value="today">今日の業務</option>
+      <option value="overdue">期限超過</option>
+      <option value="thisweek">今週の業務</option>
+      <option value="member">担当者別</option>
+      <option value="category">カテゴリ別</option>
+      <option value="status">ステータス別</option>
+    </select>
     <select id="filter-assignee" class="form-control" style="width:auto" onchange="applyFilters()">
       <option value="">全担当者</option>
     </select>

@@ -4,7 +4,7 @@ var appData = {
   tasks: [],
   members: [],
   categories: [],
-  currentView: 'dashboard'
+  currentView: 'annual'
 };
 
 // ========== サーバー呼び出しラッパー ==========
@@ -21,7 +21,7 @@ function callServer(fn) {
 // ========== 初期化 ==========
 document.addEventListener('DOMContentLoaded', function() {
   setupNavigation();
-  loadDashboard();
+  loadAnnual();
 });
 
 // ========== ナビゲーション ==========
@@ -98,92 +98,202 @@ function populateFilters() {
   catSelect.value = currentVal;
 }
 
+function getTaskEnd(t) {
+  return t['_endDate'] || t['終了日'] || t['期限'] || '';
+}
+function getTaskStart(t) {
+  return t['_startDate'] || t['開始日'] || t['終了日'] || t['期限'] || '';
+}
+
 function applyFilters() {
   var assignee = document.getElementById('filter-assignee').value;
   var category = document.getElementById('filter-category').value;
   var status = document.getElementById('filter-status').value;
+  var sortMode = document.getElementById('dash-sort').value;
+
+  var today = new Date();
+  today.setHours(0,0,0,0);
+  var todayStr = today.toISOString().slice(0,10);
+  var weekEnd = new Date(today);
+  weekEnd.setDate(weekEnd.getDate() + (7 - weekEnd.getDay()));
 
   var filtered = appData.tasks.filter(function(t) {
     if (assignee && t['担当者'] !== assignee) return false;
     if (category && t['カテゴリ'] !== category) return false;
     if (status && t['ステータス'] !== status) return false;
+
+    var endDate = getTaskEnd(t);
+    var startDate = getTaskStart(t);
+
+    if (sortMode === 'today') {
+      if (!endDate && !startDate) return false;
+      var s = startDate || endDate;
+      var e = endDate || startDate;
+      return s <= todayStr && e >= todayStr;
+    }
+    if (sortMode === 'overdue') {
+      if (!endDate) return false;
+      return endDate < todayStr && t['ステータス'] !== '完了';
+    }
+    if (sortMode === 'thisweek') {
+      if (!endDate) return false;
+      var d = new Date(endDate);
+      return d >= today && d <= weekEnd;
+    }
     return true;
   });
-  renderDashboard(filtered);
+
+  renderDashboard(filtered, sortMode);
 }
 
-function renderDashboard(tasks) {
+function renderDashboard(tasks, sortMode) {
+  sortMode = sortMode || document.getElementById('dash-sort').value;
   var container = document.getElementById('dashboard-content');
+
   if (tasks.length === 0) {
-    container.innerHTML = '<div class="card" style="text-align:center;color:var(--gray-500);padding:40px">タスクがありません。「+ タスク追加」から始めましょう。</div>';
+    var emptyMsg = {
+      'today': '今日のタスクはありません',
+      'overdue': '期限超過のタスクはありません',
+      'thisweek': '今週のタスクはありません'
+    };
+    container.innerHTML = '<div class="card" style="text-align:center;color:var(--gray-500);padding:40px">' + (emptyMsg[sortMode] || 'タスクがありません。「+ タスク追加」から始めましょう。') + '</div>';
     return;
   }
 
-  // メンバー別にグループ化
-  var grouped = {};
-  var unassigned = [];
+  // グループ化のキー決定
+  var groupKey;
+  if (sortMode === 'member') groupKey = '担当者';
+  else if (sortMode === 'category') groupKey = 'カテゴリ';
+  else if (sortMode === 'status') groupKey = 'ステータス';
+  else groupKey = null; // 締切順はフラットリスト
+
+  if (groupKey) {
+    renderGroupedDashboard(tasks, groupKey);
+  } else {
+    renderFlatDashboard(tasks, sortMode);
+  }
+}
+
+function renderFlatDashboard(tasks, sortMode) {
+  var container = document.getElementById('dashboard-content');
+
+  // ソート
+  tasks.sort(function(a, b) {
+    var ae = getTaskEnd(a) || '9999';
+    var be = getTaskEnd(b) || '9999';
+    return ae < be ? -1 : ae > be ? 1 : 0;
+  });
+
+  var title = {
+    'deadline': '締切日順',
+    'today': '今日の業務',
+    'overdue': '期限超過',
+    'thisweek': '今週の業務'
+  };
+
+  var html = '<div class="card"><div class="card-header"><span class="card-title">' + (title[sortMode] || '全タスク') + ' (' + tasks.length + '件)</span></div>';
+  html += '<table class="task-table"><thead><tr>';
+  html += '<th>タスク名</th><th>担当者</th><th>カテゴリ</th><th>期間</th><th>ステータス</th><th style="width:120px">操作</th>';
+  html += '</tr></thead><tbody>';
+
   tasks.forEach(function(t) {
-    var key = t['担当者'] || '未割当';
+    html += renderDashboardRow(t);
+  });
+
+  html += '</tbody></table></div>';
+  container.innerHTML = html;
+}
+
+function renderGroupedDashboard(tasks, groupKey) {
+  var container = document.getElementById('dashboard-content');
+  var grouped = {};
+  tasks.forEach(function(t) {
+    var key = t[groupKey] || '未設定';
     if (!grouped[key]) grouped[key] = [];
     grouped[key].push(t);
   });
 
   var html = '';
-  var memberOrder = appData.members.map(function(m) { return m['名前']; });
-  // 未登録メンバーも含める
-  Object.keys(grouped).forEach(function(k) {
-    if (memberOrder.indexOf(k) === -1) memberOrder.push(k);
-  });
+  var keys = Object.keys(grouped);
+  if (groupKey === '担当者') {
+    var memberOrder = appData.members.map(function(m) { return m['名前']; });
+    keys.sort(function(a, b) {
+      var ai = memberOrder.indexOf(a); if (ai === -1) ai = 999;
+      var bi = memberOrder.indexOf(b); if (bi === -1) bi = 999;
+      return ai - bi;
+    });
+  }
 
-  memberOrder.forEach(function(memberName) {
-    var memberTasks = grouped[memberName];
-    if (!memberTasks || memberTasks.length === 0) return;
-
-    // 期限順にソート
-    memberTasks.sort(function(a, b) {
-      if (!a['期限']) return 1;
-      if (!b['期限']) return -1;
-      return new Date(a['期限']) - new Date(b['期限']);
+  keys.forEach(function(key) {
+    var groupTasks = grouped[key];
+    groupTasks.sort(function(a, b) {
+      var ae = getTaskEnd(a) || '9999';
+      var be = getTaskEnd(b) || '9999';
+      return ae < be ? -1 : ae > be ? 1 : 0;
     });
 
-    var initial = memberName.charAt(0);
-    var activeCount = memberTasks.filter(function(t) { return t['ステータス'] !== '完了'; }).length;
+    var activeCount = groupTasks.filter(function(t) { return t['ステータス'] !== '完了'; }).length;
 
     html += '<div class="member-section">';
     html += '<div class="member-header">';
-    html += '<div class="member-avatar">' + escapeHtml(initial) + '</div>';
-    html += '<span class="member-name">' + escapeHtml(memberName) + '</span>';
+    if (groupKey === '担当者') {
+      html += '<div class="member-avatar">' + escapeHtml(key.charAt(0)) + '</div>';
+    } else if (groupKey === 'カテゴリ') {
+      var color = getCategoryColor(key);
+      html += '<div class="member-avatar" style="background:' + color + '">' + escapeHtml(key.charAt(0)) + '</div>';
+    } else {
+      html += '<div class="member-avatar" style="background:var(--gray-500)">' + escapeHtml(key.charAt(0)) + '</div>';
+    }
+    html += '<span class="member-name">' + escapeHtml(key) + '</span>';
     html += '<span class="member-task-count">' + activeCount + '件の未完了タスク</span>';
     html += '</div>';
 
     html += '<table class="task-table"><thead><tr>';
-    html += '<th>タスク名</th><th>カテゴリ</th><th>期限</th><th>ステータス</th><th style="width:120px">操作</th>';
+    html += '<th>タスク名</th><th>担当者</th><th>カテゴリ</th><th>期間</th><th>ステータス</th><th style="width:120px">操作</th>';
     html += '</tr></thead><tbody>';
 
-    memberTasks.forEach(function(t) {
-      var deadlineClass = getDeadlineClass(t['期限'], t['ステータス']);
-      var catColor = getCategoryColor(t['カテゴリ']);
-      var badgeClass = getStatusBadgeClass(t['ステータス']);
-
-      html += '<tr>';
-      html += '<td>' + escapeHtml(t['タスク名']);
-      if (String(t['定期フラグ']) === 'TRUE') html += ' <span style="font-size:11px;color:var(--gray-500)">[定期]</span>';
-      html += '</td>';
-      html += '<td><span class="category-dot" style="background:' + catColor + '"></span>' + escapeHtml(t['カテゴリ']) + '</td>';
-      html += '<td class="' + deadlineClass + '">' + formatDeadline(t['期限']) + '</td>';
-      html += '<td><span class="badge ' + badgeClass + '">' + escapeHtml(t['ステータス']) + '</span></td>';
-      html += '<td>';
-      html += '<button class="btn btn-outline btn-sm" onclick="editTask(' + t['ID'] + ')">編集</button> ';
-      html += '<button class="btn btn-sm" style="color:var(--primary)" onclick="syncOneTask(' + t['ID'] + ')" title="カレンダー同期">同期</button> ';
-      html += '<button class="btn-icon btn-sm" onclick="confirmDeleteTask(' + t['ID'] + ')" title="削除" style="color:var(--danger)">&times;</button>';
-      html += '</td>';
-      html += '</tr>';
+    groupTasks.forEach(function(t) {
+      html += renderDashboardRow(t);
     });
 
     html += '</tbody></table></div>';
   });
 
   container.innerHTML = html;
+}
+
+function renderDashboardRow(t) {
+  var endDate = getTaskEnd(t);
+  var startDate = getTaskStart(t);
+  var deadlineClass = getDeadlineClass(endDate, t['ステータス']);
+  var catColor = getCategoryColor(t['カテゴリ']);
+  var badgeClass = getStatusBadgeClass(t['ステータス']);
+
+  var dateDisplay = '';
+  if (startDate && endDate && startDate !== endDate) {
+    dateDisplay = formatDeadline(startDate) + ' - ' + formatDeadline(endDate);
+  } else if (endDate) {
+    dateDisplay = formatDeadline(endDate);
+  } else {
+    dateDisplay = '-';
+  }
+
+  var html = '<tr>';
+  html += '<td>' + escapeHtml(t['タスク名']);
+  if (String(t['定期フラグ']) === 'TRUE') html += ' <span style="font-size:11px;color:var(--gray-500)">[定期]</span>';
+  html += '</td>';
+  html += '<td>' + escapeHtml(t['担当者'] || '-') + '</td>';
+  html += '<td><span class="category-dot" style="background:' + catColor + '"></span>' + escapeHtml(t['カテゴリ']) + '</td>';
+  html += '<td class="' + deadlineClass + '">' + dateDisplay + '</td>';
+  html += '<td><span class="badge ' + badgeClass + '">' + escapeHtml(t['ステータス']) + '</span></td>';
+  html += '<td>';
+  html += '<button class="btn btn-outline btn-sm" onclick="editTask(' + t['ID'] + ')">編集</button> ';
+  html += '<button class="btn btn-sm" style="color:var(--primary)" onclick="syncOneTask(' + t['ID'] + ')" title="カレンダー同期">同期</button> ';
+  html += '<button class="btn-icon btn-sm" onclick="confirmDeleteTask(' + t['ID'] + ')" title="削除" style="color:var(--danger)">&times;</button>';
+  html += '</td>';
+  html += '</tr>';
+  return html;
+}
 }
 
 function getDeadlineClass(deadline, status) {
@@ -227,6 +337,14 @@ function getCategoryColor(categoryName) {
 }
 
 // ========== タスクフォーム ==========
+function toggleTimeInputs() {
+  var allDay = document.getElementById('task-allday').checked;
+  var timeInputs = document.querySelectorAll('.time-input');
+  timeInputs.forEach(function(el) {
+    el.style.display = allDay ? 'none' : 'block';
+  });
+}
+
 function openTaskForm(taskId) {
   document.getElementById('task-modal').style.display = 'flex';
   document.getElementById('task-modal-title').textContent = taskId ? 'タスク編集' : 'タスク追加';
@@ -254,13 +372,18 @@ function openTaskForm(taskId) {
     });
 
     if (taskId) {
-      // 編集モード: 既存データを読み込み
       callServer('getTaskById', taskId).then(function(task) {
         if (!task) { showToast('タスクが見つかりません', 'error'); return; }
         document.getElementById('task-name').value = task['タスク名'];
         document.getElementById('task-assignee').value = task['担当者'];
         document.getElementById('task-category').value = task['カテゴリ'];
-        document.getElementById('task-deadline').value = task['期限'];
+        document.getElementById('task-start-date').value = task['開始日'] || '';
+        document.getElementById('task-start-time').value = task['開始時間'] || '';
+        document.getElementById('task-end-date').value = task['終了日'] || task['期限'] || '';
+        document.getElementById('task-end-time').value = task['終了時間'] || '';
+        var isAllDay = String(task['終日']) === 'TRUE' || (!task['開始時間'] && !task['終了時間']);
+        document.getElementById('task-allday').checked = isAllDay;
+        toggleTimeInputs();
         document.getElementById('task-status').value = task['ステータス'];
         document.getElementById('task-description').value = task['説明'] || '';
         document.getElementById('task-routine').checked = String(task['定期フラグ']) === 'TRUE';
@@ -270,10 +393,14 @@ function openTaskForm(taskId) {
   });
 
   if (!taskId) {
-    // 新規モード: フォームリセット
     document.getElementById('task-name').value = '';
     document.getElementById('task-assignee').value = '';
-    document.getElementById('task-deadline').value = '';
+    document.getElementById('task-start-date').value = '';
+    document.getElementById('task-start-time').value = '';
+    document.getElementById('task-end-date').value = '';
+    document.getElementById('task-end-time').value = '';
+    document.getElementById('task-allday').checked = true;
+    toggleTimeInputs();
     document.getElementById('task-status').value = '未着手';
     document.getElementById('task-description').value = '';
     document.getElementById('task-routine').checked = false;
@@ -289,11 +416,16 @@ function editTask(taskId) {
 }
 
 function getTaskFormData() {
+  var allDay = document.getElementById('task-allday').checked;
   return {
     name: document.getElementById('task-name').value.trim(),
     assignee: document.getElementById('task-assignee').value,
     category: document.getElementById('task-category').value,
-    deadline: document.getElementById('task-deadline').value,
+    startDate: document.getElementById('task-start-date').value,
+    startTime: allDay ? '' : document.getElementById('task-start-time').value,
+    endDate: document.getElementById('task-end-date').value,
+    endTime: allDay ? '' : document.getElementById('task-end-time').value,
+    allDay: allDay,
     status: document.getElementById('task-status').value,
     description: document.getElementById('task-description').value.trim(),
     isRoutine: document.getElementById('task-routine').checked,
@@ -315,7 +447,7 @@ function saveTask() {
     if (result.success) {
       showToast(taskId ? 'タスクを更新しました' : 'タスクを作成しました', 'success');
       closeTaskForm();
-      loadDashboard();
+      reloadCurrentView();
     } else {
       showToast(result.error || 'エラーが発生しました', 'error');
     }
@@ -327,7 +459,7 @@ function saveTask() {
 function saveAndSyncTask() {
   var data = getTaskFormData();
   if (!data.name) { showToast('タスク名を入力してください', 'error'); return; }
-  if (!data.deadline) { showToast('カレンダー同期には期限の設定が必要です', 'error'); return; }
+  if (!data.endDate) { showToast('カレンダー同期には終了日の設定が必要です', 'error'); return; }
 
   var taskId = document.getElementById('task-edit-id').value;
 
@@ -344,7 +476,7 @@ function saveAndSyncTask() {
   }).then(function() {
     showToast('保存してカレンダーに同期しました', 'success');
     closeTaskForm();
-    loadDashboard();
+    reloadCurrentView();
   }).catch(function(err) {
     showToast('エラー: ' + err.message, 'error');
   });
@@ -355,11 +487,21 @@ function confirmDeleteTask(taskId) {
     callServer('deleteTask', taskId).then(function(result) {
       if (result.success) {
         showToast('タスクを削除しました', 'success');
-        loadDashboard();
+        reloadCurrentView();
       }
     }).catch(function() {
       showToast('削除に失敗しました', 'error');
     });
+  }
+}
+
+function reloadCurrentView() {
+  switch (appData.currentView) {
+    case 'annual': loadDailySchedule(); break;
+    case 'dashboard': loadDashboard(); break;
+    case 'gantt': loadGantt(); break;
+    case 'members': loadMembers(); break;
+    default: loadDashboard();
   }
 }
 
@@ -903,7 +1045,7 @@ function renderDailySchedule() {
 
   // 列ヘッダー（sticky）
   var html = '<div class="task-row-header">';
-  html += '<div></div><div>タスク名</div><div>担当者</div><div>カテゴリ</div><div>状態</div><div>前年度</div>';
+  html += '<div></div><div>タスク名</div><div>担当者</div><div>カテゴリ</div><div>状態</div><div>期間/前年度</div>';
   html += '</div>';
 
   var totalTasks = 0;
@@ -990,11 +1132,18 @@ function renderDailySchedule() {
         // ステータス
         html += '<div class="task-status-col"><span class="badge ' + getStatusBadgeClass(t.status) + '">' + escapeHtml(t.status) + '</span></div>';
 
-        // 前年度実施日
+        // 期間 / 前年度実施日
         html += '<div class="task-prev-col">';
+        if (t.isMultiDay && t.startDate) {
+          html += '<span style="color:var(--gray-700)">' + formatDeadline(t.startDate) + '-' + formatDeadline(t.endDate) + '</span>';
+        }
+        if (!t.allDay && (t.startTime || t.endTime)) {
+          html += '<span style="margin-left:2px">' + (t.startTime || '') + (t.endTime ? '-' + t.endTime : '') + '</span>';
+        }
         if (t.prevYearDate) {
-          html += formatDeadline(t.prevYearDate);
-        } else {
+          html += '<br><span style="color:var(--gray-400)">前年: ' + formatDeadline(t.prevYearDate) + '</span>';
+        }
+        if (!t.isMultiDay && !t.startTime && !t.endTime && !t.prevYearDate) {
           html += '<span style="color:var(--gray-300)">-</span>';
         }
         html += '</div>';

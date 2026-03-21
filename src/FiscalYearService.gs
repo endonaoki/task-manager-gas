@@ -14,32 +14,44 @@ function previewFiscalYearCopy(sourceFY, targetFY) {
 
   tasks.forEach(function(task) {
     if (String(task['定期フラグ']) !== 'TRUE') return;
-    if (!task['期限']) return;
+    var endDate = task['終了日'] || task['期限'];
+    if (!endDate) return;
 
-    var deadline = new Date(task['期限']);
+    var deadline = new Date(endDate);
     if (deadline < sourceRange.start || deadline > sourceRange.end) return;
 
-    // 年度内での相対日数を計算
     var dayOffset = Math.round((deadline - sourceRange.start) / (1000 * 60 * 60 * 24));
-
-    // ターゲット年度の同じ相対位置に配置
     var targetRange = getFiscalYearRange(targetFY);
-    var newDeadline = new Date(targetRange.start);
-    newDeadline.setDate(newDeadline.getDate() + dayOffset);
+    var newEndDate = new Date(targetRange.start);
+    newEndDate.setDate(newEndDate.getDate() + dayOffset);
+    newEndDate = adjustToWeekday(newEndDate);
 
-    // 曜日調整
-    newDeadline = adjustToWeekday(newDeadline);
+    // 開始日も同じオフセットで計算
+    var startDate = task['開始日'];
+    var newStartDate = '';
+    if (startDate) {
+      var sOffset = Math.round((new Date(startDate) - sourceRange.start) / (1000 * 60 * 60 * 24));
+      var ns = new Date(targetRange.start);
+      ns.setDate(ns.getDate() + sOffset);
+      ns = adjustToWeekday(ns);
+      newStartDate = toISODateString(ns);
+    }
 
     preview.push({
       originalId: task['ID'],
       name: task['タスク名'],
       assignee: task['担当者'],
       category: task['カテゴリ'],
-      originalDeadline: task['期限'],
+      originalDeadline: endDate,
       originalDayOfWeek: getDayOfWeekJP(deadline),
-      newDeadline: toISODateString(newDeadline),
-      newDayOfWeek: getDayOfWeekJP(newDeadline),
-      description: task['説明']
+      newDeadline: toISODateString(newEndDate),
+      newDayOfWeek: getDayOfWeekJP(newEndDate),
+      newStartDate: newStartDate,
+      startTime: task['開始時間'] || '',
+      endTime: task['終了時間'] || '',
+      allDay: String(task['終日']) !== 'FALSE',
+      description: task['説明'],
+      parentId: task['親タスクID'] || ''
     });
   });
 
@@ -60,10 +72,15 @@ function executeFiscalYearCopy(sourceFY, targetFY) {
       name: item.name,
       assignee: item.assignee,
       category: item.category,
-      deadline: item.newDeadline,
+      startDate: item.newStartDate,
+      startTime: item.startTime,
+      endDate: item.newDeadline,
+      endTime: item.endTime,
+      allDay: item.allDay,
       status: '未着手',
       description: item.description,
-      isRoutine: true
+      isRoutine: true,
+      parentId: item.parentId
     });
     created++;
   });
@@ -77,8 +94,9 @@ function getAvailableFiscalYears() {
   var years = {};
 
   tasks.forEach(function(task) {
-    if (task['期限']) {
-      var fy = getFiscalYear(task['期限']);
+    var endDate = task['終了日'] || task['期限'];
+    if (endDate) {
+      var fy = getFiscalYear(endDate);
       years[fy] = true;
     }
   });
