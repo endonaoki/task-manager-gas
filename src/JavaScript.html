@@ -765,15 +765,16 @@ function executeCopy() {
   });
 }
 
-// ========== 年間業務予定表 ==========
-var annualData = null;
+// ========== 年間業務予定表（日別カレンダー） ==========
+var dailyData = null;
+var currentAnnualMonth = null;
 
 function loadAnnual() {
   var fySelect = document.getElementById('annual-fy');
   if (fySelect.options.length === 0) {
     var now = new Date();
     var currentFY = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-    for (var y = currentFY - 1; y <= currentFY + 1; y++) {
+    for (var y = currentFY - 1; y <= currentFY + 2; y++) {
       var opt = document.createElement('option');
       opt.value = y;
       opt.textContent = y + '年度';
@@ -782,216 +783,279 @@ function loadAnnual() {
     }
   }
 
-  var fy = Number(fySelect.value);
-  callServer('getAnnualSchedule', fy).then(function(data) {
-    annualData = data;
+  // 月タブ初期化（現在月をデフォルト）
+  if (!currentAnnualMonth) {
+    var now = new Date();
+    currentAnnualMonth = now.getMonth() + 1;
+  }
+  buildMonthTabs();
+
+  // 表示モード切り替え
+  var mode = document.getElementById('annual-view-mode').value;
+  document.getElementById('annual-member-select').style.display = mode === 'member' ? 'inline-block' : 'none';
+
+  loadDailySchedule();
+}
+
+function buildMonthTabs() {
+  var tabs = document.getElementById('month-tabs');
+  var months = [4,5,6,7,8,9,10,11,12,1,2,3];
+  tabs.innerHTML = '';
+  months.forEach(function(m) {
+    var tab = document.createElement('div');
+    tab.className = 'month-tab' + (m === currentAnnualMonth ? ' active' : '');
+    tab.innerHTML = m + '月';
+    tab.onclick = function() { currentAnnualMonth = m; loadDailySchedule(); };
+    tabs.appendChild(tab);
+  });
+}
+
+function loadDailySchedule() {
+  var fy = Number(document.getElementById('annual-fy').value);
+  var mode = document.getElementById('annual-view-mode').value;
+  document.getElementById('annual-member-select').style.display = mode === 'member' ? 'inline-block' : 'none';
+
+  // 月タブのアクティブ更新
+  var tabEls = document.querySelectorAll('.month-tab');
+  var months = [4,5,6,7,8,9,10,11,12,1,2,3];
+  tabEls.forEach(function(el, i) {
+    el.classList.toggle('active', months[i] === currentAnnualMonth);
+  });
+
+  var promise;
+  if (mode === 'member') {
+    var memberName = document.getElementById('annual-member-select').value;
+    if (!memberName) {
+      // まずメンバー一覧を取得
+      callServer('getMembers').then(function(members) {
+        appData.members = members;
+        var sel = document.getElementById('annual-member-select');
+        sel.innerHTML = '';
+        members.forEach(function(m, i) {
+          sel.innerHTML += '<option value="' + escapeHtml(m['名前']) + '">' + escapeHtml(m['名前']) + '</option>';
+        });
+        if (members.length > 0) loadDailySchedule();
+      });
+      return;
+    }
+    promise = callServer('getMemberDailySchedule', fy, currentAnnualMonth, memberName);
+  } else {
+    promise = callServer('getDailySchedule', fy, currentAnnualMonth);
+  }
+
+  promise.then(function(data) {
+    dailyData = data;
     appData.members = data.members;
     appData.categories = data.categories;
 
-    // フィルタ設定
-    var memberFilter = document.getElementById('annual-member-filter');
-    var currentMember = memberFilter.value;
-    memberFilter.innerHTML = '<option value="">全メンバー</option>';
-    data.members.forEach(function(m) {
-      memberFilter.innerHTML += '<option value="' + escapeHtml(m['名前']) + '">' + escapeHtml(m['名前']) + '</option>';
-    });
-    memberFilter.value = currentMember;
+    // メンバーセレクト更新
+    var sel = document.getElementById('annual-member-select');
+    if (sel.options.length === 0 || sel.options[0].value === '') {
+      sel.innerHTML = '';
+      data.members.forEach(function(m) {
+        sel.innerHTML += '<option value="' + escapeHtml(m['名前']) + '">' + escapeHtml(m['名前']) + '</option>';
+      });
+    }
 
-    var catFilter = document.getElementById('annual-category-filter');
-    var currentCat = catFilter.value;
-    catFilter.innerHTML = '<option value="">全カテゴリ</option>';
+    // カテゴリフィルタ更新
+    var catSel = document.getElementById('annual-cat-filter');
+    var curCat = catSel.value;
+    catSel.innerHTML = '<option value="">全カテゴリ</option>';
     data.categories.forEach(function(c) {
-      catFilter.innerHTML += '<option value="' + escapeHtml(c['カテゴリ名']) + '">' + escapeHtml(c['カテゴリ名']) + '</option>';
+      catSel.innerHTML += '<option value="' + escapeHtml(c['カテゴリ名']) + '">' + escapeHtml(c['カテゴリ名']) + '</option>';
     });
-    catFilter.value = currentCat;
+    catSel.value = curCat;
 
-    renderAnnual();
-  }).catch(function() {
-    showToast('年間予定表の読み込みに失敗しました', 'error');
+    // 月タブにタスク数バッジ追加
+    updateMonthTabCounts(data.monthlySummary);
+
+    renderDailySchedule();
+  }).catch(function(err) {
+    showToast('読み込みに失敗しました', 'error');
   });
 }
 
-function renderAnnual() {
-  if (!annualData) return;
-  var container = document.getElementById('annual-content');
-  var memberFilter = document.getElementById('annual-member-filter').value;
-  var catFilter = document.getElementById('annual-category-filter').value;
-  var showTree = document.getElementById('annual-show-tree').checked;
-
-  var schedule = annualData.schedule;
-  var fy = annualData.fiscalYear;
-
-  // 月の順序（4月〜3月）
-  var monthOrder = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
-
-  var html = '<div style="overflow-x:auto"><table class="annual-table">';
-
-  // ヘッダー
-  html += '<thead><tr><th>担当者</th>';
-  monthOrder.forEach(function(m) {
-    html += '<th class="month-header">' + m + '月</th>';
+function updateMonthTabCounts(summary) {
+  var months = [4,5,6,7,8,9,10,11,12,1,2,3];
+  var tabEls = document.querySelectorAll('.month-tab');
+  tabEls.forEach(function(el, i) {
+    var m = months[i];
+    var count = summary[m] || 0;
+    el.innerHTML = m + '月<span class="tab-count">' + count + '</span>';
   });
-  html += '</tr></thead><tbody>';
+}
 
-  // メンバー行
-  var memberNames = annualData.members.map(function(m) { return m['名前']; });
-  // scheduleに登録外メンバーがいれば追加
-  Object.keys(schedule).forEach(function(name) {
-    if (memberNames.indexOf(name) === -1) memberNames.push(name);
-  });
+function renderDailySchedule() {
+  if (!dailyData) return;
+  var container = document.getElementById('daily-content');
+  var catFilter = document.getElementById('annual-cat-filter').value;
+  var statusFilter = document.getElementById('annual-status-filter').value;
+  var showDone = document.getElementById('annual-show-done').checked;
 
-  memberNames.forEach(function(name) {
-    if (memberFilter && name !== memberFilter) return;
-    if (!schedule[name]) return;
+  var daysInMonth = dailyData.daysInMonth;
+  var year = dailyData.year;
+  var month = dailyData.month;
+  var dailyMap = dailyData.dailyMap;
 
-    html += '<tr><td class="member-name-cell">' + escapeHtml(name) + '</td>';
+  var today = new Date();
+  today.setHours(0,0,0,0);
+  var dayNames = ['日','月','火','水','木','金','土'];
 
-    monthOrder.forEach(function(m) {
-      var tasks = schedule[name][m] || [];
-
-      // カテゴリフィルタ
-      if (catFilter) {
-        tasks = tasks.filter(function(t) { return t.category === catFilter; });
-      }
-
-      html += '<td>';
-      if (tasks.length === 0) {
-        html += '<span style="color:var(--gray-300);font-size:11px">-</span>';
-      } else if (showTree) {
-        // 階層表示
-        html += renderTreeTasks(tasks);
-      } else {
-        // チップ表示
-        tasks.forEach(function(t) {
-          var color = getCategoryColor(t.category);
-          var doneClass = t.status === '完了' ? ' status-done' : '';
-          html += '<div class="annual-task-chip' + doneClass + '" style="background:' + color + '" ';
-          html += 'onclick="showTaskDetail(' + t.id + ')" title="' + escapeHtml(t.name) + ' (' + formatDeadline(t.deadline) + ')">';
-          html += escapeHtml(t.name);
-          html += '</div>';
-        });
-      }
-      html += '</td>';
-    });
-
-    html += '</tr>';
-  });
-
-  html += '</tbody></table></div>';
-
-  // 集計サマリー
-  var totalByMonth = {};
-  monthOrder.forEach(function(m) { totalByMonth[m] = 0; });
-  Object.keys(schedule).forEach(function(name) {
-    if (memberFilter && name !== memberFilter) return;
-    monthOrder.forEach(function(m) {
-      var tasks = schedule[name][m] || [];
-      if (catFilter) tasks = tasks.filter(function(t) { return t.category === catFilter; });
-      totalByMonth[m] += tasks.length;
-    });
-  });
-
-  html += '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--gray-700)">';
-  html += '<strong>月別合計:</strong> ';
-  monthOrder.forEach(function(m) {
-    html += '<span>' + m + '月: ' + totalByMonth[m] + '件</span>';
-  });
+  // 列ヘッダー（sticky）
+  var html = '<div class="task-row-header">';
+  html += '<div></div><div>タスク名</div><div>担当者</div><div>カテゴリ</div><div>状態</div><div>前年度</div>';
   html += '</div>';
 
-  container.innerHTML = html;
-}
+  var totalTasks = 0;
+  var totalVisible = 0;
 
-function renderTreeTasks(tasks) {
-  // 親子でグループ化
-  var parents = tasks.filter(function(t) { return !t.parentId; });
-  var children = tasks.filter(function(t) { return t.parentId; });
-  var childMap = {};
-  children.forEach(function(c) {
-    var pid = String(c.parentId);
-    if (!childMap[pid]) childMap[pid] = [];
-    childMap[pid].push(c);
-  });
+  for (var d = 1; d <= daysInMonth; d++) {
+    var date = new Date(year, month - 1, d);
+    var dow = date.getDay();
+    var isToday = date.getTime() === today.getTime();
+    var isWeekend = dow === 0 || dow === 6;
+    var dowLabel = dayNames[dow];
+    var dowClass = dow === 0 ? 'dow-sun' : (dow === 6 ? 'dow-sat' : '');
 
-  var html = '';
+    var tasks = dailyMap[d] || [];
 
-  parents.forEach(function(p) {
-    var color = getCategoryColor(p.category);
-    var kids = childMap[String(p.id)] || [];
-    var doneClass = p.status === '完了' ? ' status-done' : '';
+    // フィルタ適用
+    var filtered = tasks.filter(function(t) {
+      if (catFilter && t.category !== catFilter) return false;
+      if (statusFilter && t.status !== statusFilter) return false;
+      if (!showDone && t.status === '完了') return false;
+      return true;
+    });
 
-    if (kids.length > 0) {
-      html += '<div class="tree-item">';
-      html += '<div class="tree-parent" onclick="toggleTreeChildren(this)">';
-      html += '<span class="tree-toggle open">&#9654;</span>';
-      html += '<span class="annual-task-chip' + doneClass + '" style="background:' + color + '" onclick="event.stopPropagation();showTaskDetail(' + p.id + ')">' + escapeHtml(p.name) + '</span>';
-      html += '</div>';
-      html += '<div class="tree-children">';
-      kids.forEach(function(k) {
-        var kColor = getCategoryColor(k.category);
-        var kDone = k.status === '完了' ? ' status-done' : '';
-        html += '<div class="tree-child">';
-        html += '<span class="child-indicator">└</span>';
-        html += '<span class="annual-task-chip' + kDone + '" style="background:' + kColor + '" onclick="showTaskDetail(' + k.id + ')">' + escapeHtml(k.name) + '</span>';
+    totalTasks += tasks.length;
+    totalVisible += filtered.length;
+
+    var cardClass = 'day-card';
+    if (isToday) cardClass += ' today';
+    if (isWeekend) cardClass += ' weekend';
+    if (filtered.length === 0) cardClass += ' empty';
+
+    html += '<div class="' + cardClass + '">';
+
+    // 日ヘッダー
+    html += '<div class="day-header" onclick="toggleDayBody(this)">';
+    html += '<span class="day-date">' + month + '/' + d;
+    html += ' <span class="dow ' + dowClass + '">(' + dowLabel + ')</span>';
+    if (isToday) html += ' <span class="badge badge-active" style="margin-left:6px;font-size:11px">今日</span>';
+    html += '</span>';
+    html += '<span class="day-count">' + filtered.length + '件</span>';
+    html += '</div>';
+
+    // 日ボディ
+    var bodyClass = 'day-body' + (filtered.length === 0 ? ' collapsed' : '');
+    html += '<div class="' + bodyClass + '">';
+
+    if (filtered.length === 0 && tasks.length === 0) {
+      html += '<div class="day-empty">タスクなし</div>';
+    } else if (filtered.length === 0) {
+      html += '<div class="day-empty">（フィルタにより非表示）</div>';
+    } else {
+      // 親子でソート：親タスクが先、その直後に子タスク
+      var sorted = sortTasksHierarchy(filtered);
+
+      sorted.forEach(function(t) {
+        var isChild = !!t.parentId;
+        var rowClass = 'task-row';
+        if (isChild) rowClass += ' is-child';
+
+        html += '<div class="' + rowClass + '">';
+
+        // カテゴリドット
+        var catColor = getCategoryColor(t.category);
+        html += '<div><div class="task-cat-dot" style="background:' + catColor + '"></div></div>';
+
+        // タスク名
+        html += '<div class="task-name-col">';
+        if (isChild) html += '<span style="color:var(--gray-400);margin-right:4px">└</span>';
+        html += '<a href="javascript:void(0)" onclick="editTask(' + t.id + ')" style="color:inherit;text-decoration:none">';
+        html += escapeHtml(t.name);
+        html += '</a>';
+        if (t.parentName && isChild) {
+          html += '<span class="parent-label">(' + escapeHtml(t.parentName) + ')</span>';
+        }
+        if (t.isRoutine) html += '<span style="font-size:10px;color:var(--gray-400);margin-left:4px">[定期]</span>';
+        html += '</div>';
+
+        // 担当者
+        html += '<div class="task-assignee-col">' + escapeHtml(t.assignee) + '</div>';
+
+        // カテゴリ
+        html += '<div style="font-size:12px">' + escapeHtml(t.category) + '</div>';
+
+        // ステータス
+        html += '<div class="task-status-col"><span class="badge ' + getStatusBadgeClass(t.status) + '">' + escapeHtml(t.status) + '</span></div>';
+
+        // 前年度実施日
+        html += '<div class="task-prev-col">';
+        if (t.prevYearDate) {
+          html += formatDeadline(t.prevYearDate);
+        } else {
+          html += '<span style="color:var(--gray-300)">-</span>';
+        }
+        html += '</div>';
+
         html += '</div>';
       });
-      html += '</div></div>';
-    } else {
-      html += '<div class="annual-task-chip' + doneClass + '" style="background:' + color + '" onclick="showTaskDetail(' + p.id + ')">' + escapeHtml(p.name) + '</div>';
     }
-  });
 
-  // 親がこの月にいない孤立した子タスク
-  children.forEach(function(c) {
-    var parentInList = parents.some(function(p) { return String(p.id) === String(c.parentId); });
-    if (!parentInList) {
-      var color = getCategoryColor(c.category);
-      var doneClass = c.status === '完了' ? ' status-done' : '';
-      html += '<div class="tree-child"><span class="child-indicator">└</span>';
-      html += '<span class="annual-task-chip' + doneClass + '" style="background:' + color + '" onclick="showTaskDetail(' + c.id + ')">' + escapeHtml(c.name) + '</span>';
-      html += '</div>';
-    }
-  });
+    html += '</div></div>';
+  }
 
-  return html;
-}
+  // 月サマリー
+  var summaryHtml = '<span style="font-weight:500">この月: ' + totalVisible + '件';
+  if (totalVisible !== totalTasks) summaryHtml += ' / ' + totalTasks + '件中';
+  summaryHtml += '</span>';
+  document.getElementById('month-summary-bar').innerHTML = summaryHtml;
 
-function toggleTreeChildren(el) {
-  var children = el.nextElementSibling;
-  var toggle = el.querySelector('.tree-toggle');
-  if (children.style.display === 'none') {
-    children.style.display = 'block';
-    toggle.classList.add('open');
-  } else {
-    children.style.display = 'none';
-    toggle.classList.remove('open');
+  container.innerHTML = html;
+
+  // 今日のカードまでスクロール
+  if (month === (today.getMonth() + 1) && year === today.getFullYear()) {
+    var todayCard = document.querySelector('.day-card.today');
+    if (todayCard) todayCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
 
-function showTaskDetail(taskId) {
-  callServer('getTaskById', taskId).then(function(task) {
-    if (!task) return;
-    document.getElementById('detail-task-name').textContent = task['タスク名'];
+function sortTasksHierarchy(tasks) {
+  // 親タスク（parentIdなし）を先に、その後に子タスクを親ID順に配置
+  var parents = [];
+  var childMap = {};
 
-    var html = '<div style="font-size:14px;line-height:1.8">';
-    html += '<p><strong>担当者:</strong> ' + escapeHtml(task['担当者']) + '</p>';
-    html += '<p><strong>カテゴリ:</strong> <span class="category-dot" style="background:' + getCategoryColor(task['カテゴリ']) + '"></span>' + escapeHtml(task['カテゴリ']) + '</p>';
-    html += '<p><strong>期限:</strong> ' + formatDeadline(task['期限']) + '</p>';
-    html += '<p><strong>ステータス:</strong> <span class="badge ' + getStatusBadgeClass(task['ステータス']) + '">' + escapeHtml(task['ステータス']) + '</span></p>';
-    if (task['説明']) html += '<p><strong>説明:</strong> ' + escapeHtml(task['説明']) + '</p>';
-    if (task['親タスクID']) html += '<p><strong>親タスクID:</strong> ' + task['親タスクID'] + '</p>';
-    html += '</div>';
-    html += '<div style="margin-top:12px">';
-    html += '<button class="btn btn-outline btn-sm" onclick="editTask(' + task['ID'] + ')">編集</button> ';
-    html += '<button class="btn btn-sm" style="color:var(--primary)" onclick="syncOneTask(' + task['ID'] + ')">カレンダー同期</button>';
-    html += '</div>';
-
-    document.getElementById('detail-content').innerHTML = html;
-    document.getElementById('task-detail-panel').style.display = 'block';
+  tasks.forEach(function(t) {
+    if (!t.parentId) {
+      parents.push(t);
+    } else {
+      var pid = String(t.parentId);
+      if (!childMap[pid]) childMap[pid] = [];
+      childMap[pid].push(t);
+    }
   });
+
+  var result = [];
+  parents.forEach(function(p) {
+    result.push(p);
+    var children = childMap[String(p.id)] || [];
+    children.forEach(function(c) { result.push(c); });
+  });
+
+  // 親がこの日にいない子タスクも追加
+  tasks.forEach(function(t) {
+    if (t.parentId && result.indexOf(t) === -1) {
+      result.push(t);
+    }
+  });
+
+  return result;
 }
 
-function closeDetailPanel() {
-  document.getElementById('task-detail-panel').style.display = 'none';
+function toggleDayBody(headerEl) {
+  var body = headerEl.nextElementSibling;
+  body.classList.toggle('collapsed');
 }
 
 // ========== ユーティリティ ==========

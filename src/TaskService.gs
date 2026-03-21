@@ -144,54 +144,116 @@ function getParentCandidates(excludeId) {
   });
 }
 
-/** 年間業務予定表用データ */
-function getAnnualSchedule(fiscalYear) {
+/**
+ * 年間業務予定表用データ（日別・階層対応）
+ * 指定月のタスクを日付順に返す。前年度の同名タスクの実施日も付与する。
+ */
+function getDailySchedule(fiscalYear, month) {
   var fy = fiscalYear ? Number(fiscalYear) : getCurrentFiscalYear();
-  var tasks = getSheetData('タスク');
+  var m = month ? Number(month) : 4;
+  var allTasks = getSheetData('タスク');
   var members = getSheetData('メンバー');
   var categories = getSheetData('カテゴリ');
 
-  var fyTasks = tasks.filter(function(t) {
+  // 指定月の年を計算（4〜12月はfy年、1〜3月はfy+1年）
+  var year = m >= 4 ? fy : fy + 1;
+  var daysInMonth = new Date(year, m, 0).getDate();
+
+  // 当月タスクをフィルタ
+  var monthTasks = allTasks.filter(function(t) {
     if (!t['期限']) return false;
-    return getFiscalYear(t['期限']) === fy;
-  });
-
-  // メンバー×月の集計
-  var schedule = {};
-  members.forEach(function(m) {
-    schedule[m['名前']] = {};
-    for (var i = 0; i < 12; i++) {
-      var mIdx = (3 + i) % 12; // 4月始まり
-      var monthKey = (mIdx + 1);
-      schedule[m['名前']][monthKey] = [];
-    }
-  });
-
-  fyTasks.forEach(function(t) {
-    var member = t['担当者'];
-    if (!schedule[member]) {
-      schedule[member] = {};
-      for (var i = 1; i <= 12; i++) schedule[member][i] = [];
-    }
     var d = new Date(t['期限']);
-    var month = d.getMonth() + 1;
-    schedule[member][month].push({
+    return d.getFullYear() === year && (d.getMonth() + 1) === m;
+  });
+
+  // 前年度の全タスク（同名タスクの実施日比較用）
+  var prevFY = fy - 1;
+  var prevRange = getFiscalYearRange(prevFY);
+  var prevTasks = allTasks.filter(function(t) {
+    if (!t['期限']) return false;
+    var d = new Date(t['期限']);
+    return d >= prevRange.start && d <= prevRange.end;
+  });
+
+  // 前年度タスク名→期限のマップ
+  var prevDateMap = {};
+  prevTasks.forEach(function(t) {
+    var key = t['タスク名'];
+    prevDateMap[key] = t['期限'];
+  });
+
+  // タスクIDマップ（親タスク名の参照用）
+  var taskIdMap = {};
+  allTasks.forEach(function(t) { taskIdMap[String(t['ID'])] = t; });
+
+  // 日別にグループ化
+  var dailyMap = {};
+  for (var d = 1; d <= daysInMonth; d++) {
+    dailyMap[d] = [];
+  }
+
+  monthTasks.forEach(function(t) {
+    var day = new Date(t['期限']).getDate();
+    var parentName = '';
+    if (t['親タスクID'] && taskIdMap[String(t['親タスクID'])]) {
+      parentName = taskIdMap[String(t['親タスクID'])]['タスク名'];
+    }
+
+    dailyMap[day].push({
       id: t['ID'],
       name: t['タスク名'],
+      assignee: t['担当者'],
       category: t['カテゴリ'],
       deadline: t['期限'],
       status: t['ステータス'],
-      parentId: t['親タスクID'],
-      isRoutine: String(t['定期フラグ']) === 'TRUE'
+      description: t['説明'] || '',
+      parentId: t['親タスクID'] || '',
+      parentName: parentName,
+      isRoutine: String(t['定期フラグ']) === 'TRUE',
+      prevYearDate: prevDateMap[t['タスク名']] || ''
     });
   });
 
+  // 月別タスク件数サマリー（年度全体）
+  var monthlySummary = {};
+  var fyRange = getFiscalYearRange(fy);
+  var fyTasks = allTasks.filter(function(t) {
+    if (!t['期限']) return false;
+    var d = new Date(t['期限']);
+    return d >= fyRange.start && d <= fyRange.end;
+  });
+  fyTasks.forEach(function(t) {
+    var tm = new Date(t['期限']).getMonth() + 1;
+    monthlySummary[tm] = (monthlySummary[tm] || 0) + 1;
+  });
+
   return {
-    schedule: schedule,
+    dailyMap: dailyMap,
+    daysInMonth: daysInMonth,
+    year: year,
+    month: m,
+    fiscalYear: fy,
     members: members,
     categories: categories,
-    fiscalYear: fy
+    monthlySummary: monthlySummary
   };
+}
+
+/**
+ * 担当者別の日別タスク一覧（指定月）
+ */
+function getMemberDailySchedule(fiscalYear, month, memberName) {
+  var data = getDailySchedule(fiscalYear, month);
+  var filtered = {};
+
+  for (var d = 1; d <= data.daysInMonth; d++) {
+    filtered[d] = data.dailyMap[d].filter(function(t) {
+      return t.assignee === memberName;
+    });
+  }
+
+  data.dailyMap = filtered;
+  return data;
 }
 
 /** ダッシュボード用: メンバー別タスク集計 */

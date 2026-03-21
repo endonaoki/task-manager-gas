@@ -444,112 +444,208 @@
     border-bottom: 1px solid var(--gray-200);
   }
 
-  /* 年間業務予定表 */
-  .annual-table {
-    width: 100%;
-    border-collapse: collapse;
+  /* 年間予定表ナビ */
+  .annual-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .annual-nav-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .annual-nav-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
     font-size: 13px;
+  }
+  .annual-nav-right select {
+    padding: 5px 8px;
+    border: 1px solid var(--gray-300);
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+
+  /* 月タブ */
+  .month-tabs {
+    display: flex;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .month-tab {
+    padding: 6px 10px;
+    border: 1px solid var(--gray-300);
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+    background: white;
+    transition: all 0.15s;
+    text-align: center;
+    min-width: 40px;
+  }
+  .month-tab:hover { background: var(--gray-100); }
+  .month-tab.active {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+  }
+  .month-tab .tab-count {
+    display: block;
+    font-size: 10px;
+    opacity: 0.7;
+  }
+
+  /* 月別サマリーバー */
+  .month-summary-bar {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    font-size: 11px;
+    color: var(--gray-700);
+    flex-wrap: wrap;
+  }
+  .month-summary-item {
+    background: var(--gray-100);
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+  .month-summary-item.active {
+    background: var(--primary-light);
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  /* 日別カード */
+  .day-card {
     background: white;
     border-radius: var(--radius);
-    overflow: hidden;
     box-shadow: var(--shadow);
+    margin-bottom: 12px;
+    overflow: hidden;
   }
-  .annual-table th {
-    background: var(--gray-100);
-    padding: 10px 8px;
-    font-weight: 600;
-    border: 1px solid var(--gray-200);
-    white-space: nowrap;
-    position: sticky;
-    top: 0;
-    z-index: 1;
+  .day-card.today {
+    border-left: 4px solid var(--primary);
   }
-  .annual-table th.month-header {
-    min-width: 120px;
-  }
-  .annual-table td {
-    border: 1px solid var(--gray-200);
-    padding: 6px 8px;
-    vertical-align: top;
-  }
-  .annual-table td.member-name-cell {
-    font-weight: 600;
-    white-space: nowrap;
+  .day-card.weekend {
     background: var(--gray-50);
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    min-width: 90px;
   }
-  .annual-task-chip {
-    display: inline-block;
-    padding: 2px 8px;
-    margin: 2px;
-    border-radius: 4px;
-    font-size: 11px;
+  .day-card.empty {
+    opacity: 0.5;
+  }
+  .day-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--gray-50);
+    border-bottom: 1px solid var(--gray-200);
     cursor: pointer;
-    color: white;
-    max-width: 100%;
+    user-select: none;
+  }
+  .day-header:hover { background: var(--gray-100); }
+  .day-date {
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .day-date .dow {
+    font-size: 13px;
+    font-weight: 400;
+    margin-left: 6px;
+  }
+  .day-date .dow-sat { color: #1967d2; }
+  .day-date .dow-sun { color: var(--danger); }
+  .day-count {
+    font-size: 12px;
+    color: var(--gray-500);
+  }
+  .day-body {
+    padding: 0;
+  }
+  .day-body.collapsed { display: none; }
+
+  /* タスク行 */
+  .task-row {
+    display: grid;
+    grid-template-columns: 20px 1fr 90px 80px 70px 110px;
+    align-items: center;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--gray-100);
+    font-size: 13px;
+    gap: 8px;
+    transition: background 0.1s;
+  }
+  .task-row:hover { background: var(--gray-50); }
+  .task-row:last-child { border-bottom: none; }
+  .task-row.is-child {
+    padding-left: 36px;
+    grid-template-columns: 20px 1fr 90px 80px 70px 110px;
+  }
+  .task-row.is-parent {
+    background: var(--gray-50);
+    font-weight: 500;
+  }
+
+  .task-row .task-cat-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .task-row .task-name-col {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: opacity 0.2s;
   }
-  .annual-task-chip:hover { opacity: 0.8; }
-  .annual-task-chip.status-done {
-    opacity: 0.5;
-    text-decoration: line-through;
-  }
-
-  /* 階層表示 */
-  .tree-item {
-    padding: 6px 0;
-  }
-  .tree-parent {
-    font-weight: 600;
-    padding: 6px 8px;
-    background: var(--gray-50);
-    border-radius: 4px;
-    margin-bottom: 4px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-  .tree-parent:hover { background: var(--gray-100); }
-  .tree-toggle {
-    font-size: 10px;
-    color: var(--gray-500);
-    transition: transform 0.2s;
-  }
-  .tree-toggle.open { transform: rotate(90deg); }
-  .tree-children {
-    margin-left: 20px;
-    padding-left: 12px;
-    border-left: 2px solid var(--gray-200);
-  }
-  .tree-child {
-    padding: 4px 8px;
-    font-size: 13px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .tree-child:hover { background: var(--gray-50); border-radius: 4px; }
-  .child-indicator {
-    color: var(--gray-500);
+  .task-row .task-name-col .parent-label {
     font-size: 11px;
+    color: var(--gray-500);
+    margin-left: 4px;
+  }
+  .task-row .task-assignee-col {
+    font-size: 12px;
+    color: var(--gray-700);
+  }
+  .task-row .task-status-col { }
+  .task-row .task-prev-col {
+    font-size: 11px;
+    color: var(--gray-500);
+  }
+  .task-row .task-actions-col {
+    display: flex;
+    gap: 4px;
+    justify-content: flex-end;
   }
 
-  /* タスク件数バッジ（年間表用） */
-  .month-count {
-    display: inline-block;
-    background: var(--gray-200);
-    color: var(--gray-700);
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 8px;
-    margin-left: 4px;
+  /* 列ヘッダー */
+  .task-row-header {
+    display: grid;
+    grid-template-columns: 20px 1fr 90px 80px 70px 110px;
+    padding: 6px 16px;
+    font-size: 11px;
+    color: var(--gray-500);
+    font-weight: 500;
+    gap: 8px;
+    border-bottom: 1px solid var(--gray-200);
+    background: white;
+    position: sticky;
+    top: 56px;
+    z-index: 10;
+  }
+
+  /* タスクなしの日 */
+  .day-empty {
+    padding: 8px 16px;
+    color: var(--gray-300);
+    font-size: 12px;
+    font-style: italic;
   }
 
   /* レスポンシブ */
