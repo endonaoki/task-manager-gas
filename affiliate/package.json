@@ -1,0 +1,13 @@
+{
+  "name": "affiliate-ops-gas",
+  "version": "1.0.0",
+  "description": "アフィリエイト運用の自動化 (Google Apps Script + Google Sheets)",
+  "scripts": {
+    "test": "node test/rules.test.js",
+    "push": "clasp push",
+    "pull": "clasp pull",
+    "deploy": "clasp deploy",
+    "open": "clasp open"
+  },
+  "license": "MIT"
+}
