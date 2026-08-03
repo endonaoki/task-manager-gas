@@ -30,17 +30,23 @@ Phase 1（基盤）。ただし **C の3点が承認されるまで着手しな�
 6. Cloudflare Pages デプロイ → 独自ドメイン接続 → GA4 / Search Console
 7. **記事はまだ書かない**
 
-### 判断待ちの事項
+### 決定事項（2026-08-03 運営者承認）
 
-- [ ] ドメインを `arrivalkit.com` で確定してよいか — **空き状況が未確認**。
-      本セッションの実行環境はネットワークポリシーで RDAP / WHOIS / レジストラ API が
-      すべて遮断されており検証不能だった。手元での確認手順は
-      `docs/phase0-proposal.md` §A に記載
-- [ ] デザインは案A「Immigration Desk」で確定してよいか
-- [ ] **リポジトリを分離するか。** 現在は勤務先ツール（task-manager-gas）のリポジトリ上で
-      作業しており、CLAUDE.md §0 の「所属組織と完全に無関係」という絶対制約と衝突する。
-      Phase 1 でデプロイ連携が入る前が最も安く分離できる。詳細は
-      `docs/phase0-proposal.md` §C
+- [x] **ドメイン: `arrivalkit.com`** — ただし空き状況は未確認のまま。本セッションの実行環境は
+      ネットワークポリシーで RDAP / WHOIS / レジストラ API がすべて遮断されており検証不能だった。
+      手元での確認手順は `docs/phase0-proposal.md` §A に記載。取得不可なら次点 `settledays.com`
+- [x] **デザイン: 案A「Immigration Desk」**
+- [x] **リポジトリ: 専用リポジトリへ分離する**
+
+### 判断待ち / ブロック中の事項
+
+- [ ] **専用リポジトリ `endonaoki/arrivalkit` の作成。** Claude 側からは作成できなかった
+      （GitHub App に repo 作成権限が無く 403）。**運営者による作成操作が必要。**
+      作成後は Claude 側で初期コミットの push まで実行できる
+- [ ] `arrivalkit.com` の空き確認と取得（Cloudflare Registrar 推奨）
+- [ ] 移行完了後、`task-manager-gas` の
+      `claude/foreign-resident-infra-media-kqwkvt` ブランチを削除する
+      （勤務先ツールのリポジトリからメディア関連ファイルを取り除くため）
 
 ### 検証済み
 
