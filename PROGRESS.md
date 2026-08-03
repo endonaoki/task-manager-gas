@@ -40,13 +40,44 @@ Phase 1（基盤）。ただし **C の3点が承認されるまで着手しな�
 
 ### 判断待ち / ブロック中の事項
 
-- [ ] **専用リポジトリ `endonaoki/arrivalkit` の作成。** Claude 側からは作成できなかった
-      （GitHub App に repo 作成権限が無く 403）。**運営者による作成操作が必要。**
-      作成後は Claude 側で初期コミットの push まで実行できる
+- [x] **専用リポジトリ `endonaoki/arrivalkit` は運営者が作成済み**（2026-08-03）
+- [ ] **初期コミットの push。** 本セッションからは実行不能。
+      セッションが `endonaoki/task-manager-gas` にハードスコープされており、
+      GitHub MCP が `arrivalkit` へのアクセスを拒否する
+      （`Access denied: repository not configured for this session`）。
+      スコープを広げる `add_repo` は承認が通らなかった。
+      **対応: 運営者が手元で push するか、`arrivalkit` をソースにした新しいセッションを開始する。**
+      手順は下記「新リポジトリでの再開手順」
 - [ ] `arrivalkit.com` の空き確認と取得（Cloudflare Registrar 推奨）
 - [ ] 移行完了後、`task-manager-gas` の
       `claude/foreign-resident-infra-media-kqwkvt` ブランチを削除する
       （勤務先ツールのリポジトリからメディア関連ファイルを取り除くため）
+
+### 新リポジトリでの再開手順
+
+`endonaoki/arrivalkit` に中身を入れたあと、そのリポジトリをソースにした
+新しい Claude Code セッションを開始すれば Phase 1 に進める。
+新セッションはルートの `CLAUDE.md` を読むので、追加の説明は不要。
+
+初期 push（手元のターミナルで一度だけ実行）:
+
+```bash
+git clone --branch claude/foreign-resident-infra-media-kqwkvt \
+  --depth 1 https://github.com/endonaoki/task-manager-gas.git /tmp/mediaseed
+
+mkdir -p ~/arrivalkit/docs && cd ~/arrivalkit
+cp /tmp/mediaseed/CLAUDE.md /tmp/mediaseed/PROGRESS.md .
+cp /tmp/mediaseed/docs/phase0-proposal.md docs/
+printf 'node_modules/\ndist/\n.astro/\n.wrangler/\n.DS_Store\n.env\n.env.*\n!.env.example\n' > .gitignore
+
+git init -b main && git add -A
+git commit -m "Phase 0: プロジェクト指示書とドメイン・デザイン方針の確定"
+git remote add origin https://github.com/endonaoki/arrivalkit.git
+git push -u origin main
+```
+
+`--depth 1` で対象ブランチのみ取得するため、GAS 側の履歴は新リポジトリに入らない
+（§0 の分離要件）。
 
 ### 検証済み
 
